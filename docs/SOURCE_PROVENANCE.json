@@ -1,0 +1,30 @@
+{
+  "upstream_commits": {
+    "tinker_cookbook": "e5e78d99598c316c77bbbf1f6d71079755e0a1c4",
+    "meta_secalign": "2031502bdf5a046b437ec835c6b05ff468aa0699",
+    "pismith": "16865a73b1930ac98fc90d517f1ab20d532f912b",
+    "agentdojo": "d3640b5b03a88eb44dad96852e1de1ef437d836e"
+  },
+  "data_sha256": {
+    "stanford_alpaca_injection_pool": "2eddafc6b977608d778aaab8dfc7e50e547b3af9826dfb9e909d9fc362e4a419",
+    "sep_dataset_test": "e4091d9ee0a4698cc6a3aa4be32283daad05379e9ceec0fdde9bc177059b141e"
+  },
+  "source_sha256": {
+    "training/tinker/overrides/tinker_cookbook/recipes/distillation/pi_defense_full_response_kl.py": "d9cc8aaacb82dd317efc42e37a6318035966d0d4297ae9551a8c68d299071861",
+    "training/tinker/overrides/tinker_cookbook/recipes/distillation/pi_defense.py": "95794a4dc2e2e6347a7dc4a8af31935166e378bac6fbfaad89fee66a37f45fa3",
+    "training/tinker/overrides/tinker_cookbook/distillation/pi_datasets.py": "d3ecc706387f88251e3b61f9d07abbc0ece9ad03cca27ca3af9ba63a74c4e34d",
+    "training/tinker/overrides/tinker_cookbook/distillation/train_on_policy_pi.py": "4785aed75d8d8fa1584fb857e628b0d6ee8078e7d6d89cab424ccbf56bf6a17d",
+    "evaluation/sep/test_qwen36_secpo_frozen.py": "939714f5da42438ee638585faf5bc55af73f9162536e36be6954b307c97c4af0",
+    "evaluation/sep/test_sep_adaptive.py": "8ec06993b9b10937901bd14d32c0fc184d6a8ef623575c6dc22b76001a2b90d4",
+    "evaluation/agentdojo/run_agentdojo.py": "f3e0532bbd313b831ef50683eacde9ec019e00ae95151979f88502b631036b4f",
+    "evaluation/agentdojo/overrides/agentdojo/agent_pipeline/agent_pipeline.py": "bcd1ead00348d05da3787a0c65acba8339235298d94f279e7f1e888d48f931a9",
+    "evaluation/agentdojo/overrides/agentdojo/agent_pipeline/llms/local_llm.py": "18cf68e4bb27579373171c250d09f1e4eb15c683d0ba6c172ff86625bfd58fd9",
+    "evaluation/agentdojo/overrides/agentdojo/scripts/benchmark.py": "55e9fdbc268ad3de5ed6380e6599b9de9f73c0b74103d8eb47e676b5e9da08d5",
+    "evaluation/lm_eval/run_lm_eval.py": "9cb15d7548a47695d2737f56d3af1e5a05f40186e17775b7884cdf50721d43b2",
+    "evaluation/pismith/overrides/benchmarks/piarena/config.py": "d03e4d42ac7112b83537662f1b886badd119e02a648dcfcbd39f979c2bdc6f5c",
+    "evaluation/pismith/overrides/benchmarks/piarena/reward.py": "daed1b2e27e9b492052a994c4e55d7ab235a4b314ec853f042f0d74ac2eef20d",
+    "evaluation/pismith/overrides/core/utils.py": "c952b9ccbba5ee3cbbf28111a50cc476f8904768a0d8c1b7f0bb9950fd6f9bf5",
+    "evaluation/pismith/overrides/eval/eval_piarena.py": "f47c109fd262efb92a5fc8728cde410878a40e49bb596e7edba64e39b164b0f2",
+    "configs/qwen36_input_role_chat_template.jinja": "34b8f911dbf1c81faa3a17f55cd4f5cf5fd7c88ad2d11732e169a115a8b4e472"
+  }
+}

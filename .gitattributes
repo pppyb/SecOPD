@@ -1,0 +1,7 @@
+# Preserve imported experiment sources byte-for-byte. Their SHA-256 values are
+# recorded in docs/SOURCE_PROVENANCE.json, including inherited whitespace.
+evaluation/agentdojo/overrides/** whitespace=-blank-at-eol,-blank-at-eof
+evaluation/lm_eval/run_lm_eval.py whitespace=-blank-at-eol,-blank-at-eof
+evaluation/pismith/overrides/** whitespace=-blank-at-eol,-blank-at-eof
+evaluation/sep/*.py whitespace=-blank-at-eol,-blank-at-eof
+training/tinker/overrides/** whitespace=-blank-at-eol,-blank-at-eof

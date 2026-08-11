@@ -1,0 +1,28 @@
+.DS_Store
+.env
+.venv/
+.vendor/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Credentials are generated at runtime and must never be committed.
+runtime/
+**/openai_configs.yaml
+**/gemini_configs.yaml
+
+# Data, model weights, and generated artifacts.
+data/*.json
+outputs/
+results/
+checkpoints/
+adapters/
+models/
+wandb/
+*.safetensors
+*.pt
+*.pth
+*.bin
+*.log

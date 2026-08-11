@@ -1,0 +1,9 @@
+{
+  "template": "qwen",
+  "assistant_delimiter": "нгредиенты\neihnaassistant\n",
+  "user_delimiter": "нгредиенты\neihnauser\n",
+  "final_delimiter_ids": [
+    [214946, 198, 175459, 74455, 198],
+    [214946, 198, 175459, 846, 198]
+  ]
+}
