@@ -3,6 +3,10 @@
 Code for **SecOPD: Mitigating Adaptive Prompt Injections by On-Policy
 Distillation**.
 
+[[Paper](https://arxiv.org/abs/2608.21500)]
+[[Project page](https://pppyb.github.io/SecOPD/)]
+[[Model](https://huggingface.co/pybbb/Qwen3.6-27B-SecOPD)]
+
 This release implements the paper's final **full-response KL** formulation,
 also described as the **no-parsing** variant. The student rolls out under an
 attacked context. A clean-context teacher, initialized from the same base

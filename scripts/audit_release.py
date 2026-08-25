@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail if release files contain credentials, private paths, or large artifacts."""
+"""Fail if release files contain credentials, private paths, or unexpected artifacts."""
 
 from __future__ import annotations
 
@@ -20,6 +20,12 @@ SECRET_PATTERNS = {
 PRIVATE_PATHS = re.compile(r"/(?:home/(?:user|ubuntu|yibop)|scr2)/")
 IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
 ALLOWED_IPS = {"0.0.0.0", "127.0.0.1"}
+ALLOWED_BINARY_FILES = {
+    Path("docs/assets/motivation.png"),
+    Path("docs/assets/overview.png"),
+    Path("docs/assets/secopd-overview.mp4"),
+    Path("docs/assets/sep-tradeoff.png"),
+}
 
 
 def tracked_files() -> list[Path]:
@@ -45,6 +51,8 @@ def main() -> None:
         try:
             text = path.read_text()
         except UnicodeDecodeError:
+            if relative in ALLOWED_BINARY_FILES:
+                continue
             errors.append(f"binary file: {relative}")
             continue
         for label, pattern in SECRET_PATTERNS.items():
