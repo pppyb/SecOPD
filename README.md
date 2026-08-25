@@ -1,7 +1,8 @@
-# SecOPD
+# SecOPD: Mitigating Adaptive Prompt Injections by On-Policy Distillation
 
-Code for **SecOPD: Mitigating Adaptive Prompt Injections by On-Policy
-Distillation**.
+Yibo Peng · Long Lian · David Wagner<sup>†</sup> · Sizhe Chen<sup>†</sup>
+
+<sup>†</sup> Joint supervision.
 
 [[Paper](https://arxiv.org/abs/2608.21500)]
 [[Project page](https://pppyb.github.io/SecOPD/)]
@@ -65,3 +66,14 @@ The training overlay targets Thinking Machines Lab's Tinker Cookbook. SEP
 evaluation is derived from Meta-SecAlign, PISmith evaluation targets PISmith,
 and AgentDojo evaluation targets AgentDojo. Exact upstream revisions and
 licenses are listed in [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).
+
+## Citation
+
+```bibtex
+@article{peng2026secopd,
+  title   = {{SecOPD}: Mitigating Adaptive Prompt Injections by On-Policy Distillation},
+  author  = {Peng, Yibo and Lian, Long and Wagner, David and Chen, Sizhe},
+  journal = {arXiv preprint arXiv:2608.21500},
+  year    = {2026}
+}
+```
