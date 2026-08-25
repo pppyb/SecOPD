@@ -218,6 +218,18 @@ h2 em {
 .authors a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .authors span { margin: 0 6px; color: rgba(255,255,255,.3); }
 
+.authors sup,
+.author-note sup {
+  color: #71e2bb;
+  font-size: .72em;
+}
+
+.author-note {
+  margin-bottom: 2px;
+  color: rgba(235, 242, 255, .56);
+  font-size: 12px;
+}
+
 .affiliation {
   margin-bottom: 30px;
   color: rgba(235, 242, 255, .62);
