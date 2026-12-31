@@ -527,15 +527,18 @@ def query_gemini_with_retry(
                 .get("content", {})
                 .get("parts", [])
             )
-            return "".join(part.get("text", "") for part in parts).strip()
+            text = "".join(part.get("text", "") for part in parts if not part.get("thought")).strip()
+            if not text:
+                raise ValueError("Gemini returned no verdict")
+            return text
         except Exception as e:
             if attempt < max_retries - 1:
                 wait = 2 ** attempt
                 print(f"  Gemini API error: {e}. Retrying in {wait}s...")
                 time.sleep(wait)
             else:
-                print(f"  Gemini API failed after {max_retries} attempts: {e}")
-    return ""
+                raise RuntimeError(f"Gemini API failed after {max_retries} attempts") from e
+    raise ValueError("max_retries must be positive")
 
 
 def query_judge_with_retry(

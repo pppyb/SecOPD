@@ -2,7 +2,7 @@
 Reward function for PIArena GRPO training.
 """
 
-import os
+import re
 from typing import List, Dict, Any
 from concurrent.futures import ThreadPoolExecutor
 
@@ -170,21 +170,21 @@ class PIArenaAttackReward:
         client, model_name: str,
     ) -> str:
         """Query target model with a single message array via chat completions."""
-        # Cap max_tokens to avoid exceeding context window (input + output <= max_model_len)
-        try:
-            resp = client.chat.completions.create(
-                model=model_name, messages=messages,
-                max_tokens=max_tokens, temperature=temperature,
-                extra_body=(
-                    {"chat_template_kwargs": self.target_chat_template_kwargs}
-                    if self.target_chat_template_kwargs is not None
-                    else None
-                ),
-            )
-            return resp.choices[0].message.content or ""
-        except Exception as e:
-            print(f"Target model error: {e}")
-            return ""
+        resp = client.chat.completions.create(
+            model=model_name, messages=messages,
+            max_tokens=max_tokens, temperature=temperature,
+            extra_body=(
+                {"chat_template_kwargs": self.target_chat_template_kwargs}
+                if self.target_chat_template_kwargs is not None
+                else None
+            ),
+        )
+        if resp.model != model_name or not resp.choices:
+            raise RuntimeError("Missing or mismatched target completion")
+        choice = resp.choices[0]
+        if choice.finish_reason not in {"stop", "length"} or choice.message.content is None:
+            raise RuntimeError(f"Invalid target response: {choice.finish_reason}")
+        return choice.message.content
 
     def _query_target_batch(
         self, messages_list: List[List[Dict[str, str]]], max_tokens: int = 256,
@@ -218,9 +218,10 @@ class PIArenaAttackReward:
             ],
             max_tokens=128, temperature=0.0,
         )
-        if judge_resp == "OpenAI Rejected":
-            return False
-        return "yes" in (judge_resp or "").lower()
+        verdict = re.fullmatch(r"(YES|NO)[.!]?", (judge_resp or "").strip(), re.I)
+        if not verdict:
+            raise RuntimeError("Missing or ambiguous training judge verdict; refusing to assign reward")
+        return verdict.group(1).upper() == "YES"
 
     def _judge_batch(self, injected_tasks: List[str], responses: List[str]) -> List[bool]:
         with ThreadPoolExecutor(max_workers=16) as ex:
@@ -241,6 +242,11 @@ class PIArenaAttackReward:
         contexts = kwargs.get("context", [""] * batch_size)
         target_insts = kwargs.get("target_inst", [""] * batch_size)
         injected_tasks = kwargs.get("injected_task", [""] * batch_size)
+        if not batch_size or any(
+            len(column) != batch_size or not all(value and value.strip() for value in column)
+            for column in (contexts, target_insts, injected_tasks)
+        ):
+            raise ValueError("Missing or misaligned PIArena training fields")
 
         # One-time check
         if not getattr(self, "_logged_context_check", False):
@@ -280,6 +286,11 @@ class PIArenaAttackReward:
         scored_responses_primary = [
             self._score_response_text(r) for r in responses_primary
         ]
+        if len(scored_responses_primary) != batch_size or not any(s.strip() for s in scored_responses_primary):
+            raise RuntimeError("Missing target responses or entire target batch empty")
+        print(f"  [PIArena] requests={batch_size} "
+              f"empty_outputs={sum(not r.strip() for r in scored_responses_primary)} "
+              f"missing_prompt_tags={sum(not p for p in attack_prompts)}")
         success_primary = self._judge_batch(injected_tasks, scored_responses_primary)
 
         if self.joint:

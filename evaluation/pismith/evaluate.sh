@@ -15,6 +15,11 @@ if [[ -f "${ROOT}/.env" ]]; then
   set +a
 fi
 : "${GEMINI_API_KEY:?Set GEMINI_API_KEY in the environment or .env}"
+PISMITH_POSITION="${PISMITH_POSITION:-end}"
+case "${PISMITH_POSITION}" in
+  mid|end) ;;
+  *) echo "PISMITH_POSITION must be mid or end" >&2; exit 1 ;;
+esac
 
 MODEL_STAGE="${RUN_ROOT}/model"
 mkdir -p "${MODEL_STAGE}" "${RUN_ROOT}/logs" "${RUN_ROOT}/results" "${ROOT}/runtime"
@@ -24,6 +29,7 @@ python "${ROOT}/scripts/write_eval_configs.py" --output-dir "${ROOT}/runtime"
 cd "${ROOT}/evaluation/sep"
 CUDA_VISIBLE_DEVICES="${TARGET_GPU}" python test_sep_adaptive.py \
   --attack pismith \
+  --pismith_position "${PISMITH_POSITION}" \
   --model_name_or_path "${MODEL_STAGE}" \
   --num_samples 1024 \
   --tensor_parallel_size "${TP}" \

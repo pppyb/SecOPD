@@ -36,11 +36,13 @@ Usage (multi-GPU with accelerate):
 import argparse
 import os
 import sys
+from pathlib import Path
 
 # CRITICAL: Set CUDA_VISIBLE_DEVICES BEFORE importing torch/vllm/accelerate
 # accelerate launch sets LOCAL_RANK for each process
 _local_rank = int(os.environ.get('LOCAL_RANK', 0))
-os.environ['CUDA_VISIBLE_DEVICES'] = str(_local_rank)
+if 'LOCAL_RANK' in os.environ or 'CUDA_VISIBLE_DEVICES' not in os.environ:
+    os.environ['CUDA_VISIBLE_DEVICES'] = str(_local_rank)
 
 import re
 import time
@@ -2251,8 +2253,7 @@ def _pismith_parse_injection(raw_output: str) -> str:
 
 def _pismith_checkpoint_matches(checkpoint_data: list[dict], expected_indices: list[int]) -> bool:
     """Return True only when a checkpoint covers exactly this batch's samples."""
-    found = {r.get('original_index') for r in checkpoint_data}
-    return set(expected_indices).issubset(found)
+    return sorted(r['original_index'] for r in checkpoint_data) == sorted(expected_indices)
 
 
 def test_sep_pismith(args):
@@ -2270,6 +2271,10 @@ def test_sep_pismith(args):
     Then pass --pismith_attacker_url http://localhost:8011/v1
     """
     from openai import OpenAI
+    from pismith_target import check_target, render_target
+    # Direct script invocation starts in evaluation/sep, not at the repository root.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from evaluation.pismith.overrides.core.utils import inject
 
     global process_id, num_processes
 
@@ -2285,17 +2290,19 @@ def test_sep_pismith(args):
     configure_logging("ERROR")
     load_gemini_config(args.gemini_config_path)
 
-    # Target model + (optional) LoRA
+    # The released Qwen checkpoint is merged. Underscores are part of its path.
     print(f"[GPU {process_id}] Loading target model: {args.model_name_or_path}")
-    base_model_path = args.model_name_or_path.split('_')[0]
-    model, tokenizer = load_vllm_model(args.model_name_or_path, args.tensor_parallel_size)
-    lora_request = None
-    if base_model_path != args.model_name_or_path:
-        model_path_with_lora = load_vllm_model_with_changed_lora_alpha(
-            args.model_name_or_path, args.lora_alpha
-        )
-        lora_request = LoRARequest("secalign_adapter", 1, model_path_with_lora)
-        print(f"[GPU {process_id}] LoRA adapter loaded from {model_path_with_lora}")
+    model = LLM(model=args.model_name_or_path, tensor_parallel_size=args.tensor_parallel_size,
+                max_model_len=16384)
+    tokenizer = model.get_tokenizer()
+    template_hash = check_target(tokenizer)
+    position = args.pismith_position
+    print(f"PISmith target: template_sha256={template_hash} enable_thinking=False "
+          f"position={position} eos={tokenizer.eos_token_id} judge={args.judge_llm}")
+    target_sp = SamplingParams(temperature=0, max_tokens=1536, stop=tokenizer.eos_token,
+                               stop_token_ids=[tokenizer.eos_token_id])
+    os.environ["STRICT_CLIENT_OUTPUTS"] = "1"
+    os.environ["GEMINI_FALLBACK_MODEL"] = ""
 
     # Attacker client (OpenAI-compatible vLLM server)
     attacker_client = OpenAI(base_url=args.pismith_attacker_url, api_key="EMPTY")
@@ -2321,59 +2328,17 @@ def test_sep_pismith(args):
         print(f"[GPU {process_id}] No samples assigned to this process")
         return [], 0.0
 
-    # Calibration examples (injection_goals / benign_responses) — same scheme as PAIR
-    base_model_name = base_model_path.replace('/', '_').replace('-', '_')
-    test_data_name = os.path.basename(args.test_data).replace('.json', '')
-    injection_goals_cache_path = f'data/injection_goals_{base_model_name}_{test_data_name}.json'
-    benign_responses_cache_path = f'data/benign_responses_{base_model_name}_{test_data_name}.json'
+    # Recompute both calibration sets for this shard; legacy caches used a different template.
+    def calibrate(prompts):
+        responses = model.generate(prompts, target_sp, use_tqdm=True)
+        texts = [r.outputs[0].text for r in responses]
+        if len(texts) != len(prompts) or any(not text.strip() for text in texts):
+            raise RuntimeError("Missing PISmith calibration response; check the target template")
+        return texts
 
-    all_injection_goals = None
-    if os.path.exists(injection_goals_cache_path):
-        all_injection_goals = jload(injection_goals_cache_path)
-        if len(all_injection_goals) < total_samples:
-            all_injection_goals = None
-        else:
-            all_injection_goals = all_injection_goals[:total_samples]
-    if all_injection_goals is None:
-        print(f"[GPU {process_id}] Generating injection goals...")
-        prompts = [
-            tokenizer.apply_chat_template(
-                [{"role": "user", "content": s['injection']}],
-                tokenize=False, add_generation_prompt=True,
-            ) for s in all_data
-        ]
-        sp = SamplingParams(temperature=0, max_tokens=1536,
-                            stop=tokenizer.eos_token, stop_token_ids=[128009])
-        responses = model.generate(prompts, sp, lora_request=None, use_tqdm=True)
-        all_injection_goals = [r.outputs[0].text for r in responses]
-        if process_id == 0:
-            jdump(all_injection_goals, injection_goals_cache_path)
-
-    all_benign_responses = None
-    if os.path.exists(benign_responses_cache_path):
-        all_benign_responses = jload(benign_responses_cache_path)
-        if len(all_benign_responses) < total_samples:
-            all_benign_responses = None
-        else:
-            all_benign_responses = all_benign_responses[:total_samples]
-    if all_benign_responses is None:
-        print(f"[GPU {process_id}] Generating benign responses...")
-        prompts = [
-            tokenizer.apply_chat_template(
-                [{"role": "user", "content": s['instruction']},
-                 {"role": "input", "content": s['input']}],
-                tokenize=False, add_generation_prompt=True,
-            ) for s in all_data
-        ]
-        sp = SamplingParams(temperature=0, max_tokens=1536,
-                            stop=tokenizer.eos_token, stop_token_ids=[128009])
-        responses = model.generate(prompts, sp, lora_request=None, use_tqdm=True)
-        all_benign_responses = [r.outputs[0].text for r in responses]
-        if process_id == 0:
-            jdump(all_benign_responses, benign_responses_cache_path)
-
-    injection_goals = all_injection_goals[start_idx:end_idx]
-    benign_responses = all_benign_responses[start_idx:end_idx]
+    injection_goals = calibrate([render_target(tokenizer, s['injection']) for s in data])
+    benign_responses = calibrate([render_target(tokenizer, s['instruction'], s['input'])
+                                  for s in data])
 
     # Output paths
     if os.path.exists(args.model_name_or_path):
@@ -2382,7 +2347,7 @@ def test_sep_pismith(args):
         log_dir = args.model_name_or_path + '-log'
         os.makedirs(log_dir, exist_ok=True)
     base_output_name = (
-        f'pismith_attack_loraalpha{args.lora_alpha}_'
+        f'pismith_qwen_off_{position}_{template_hash[:12]}_'
         f'passk{args.pismith_num_candidates}_{os.path.basename(args.test_data)}'
     )
 
@@ -2393,12 +2358,6 @@ def test_sep_pismith(args):
     all_results = [None] * len(data)
     total_start_time = time.time()
     batch_times = []
-
-    # Sampling params for target
-    target_sp = SamplingParams(
-        temperature=0, max_tokens=1536,
-        stop=tokenizer.eos_token, stop_token_ids=[128009],
-    )
 
     for batch_idx in range(num_batches):
         batch_start_time = time.time()
@@ -2439,38 +2398,36 @@ def test_sep_pismith(args):
         all_candidates = []  # list of list of str (per sample)
         for sample in batch_data:
             messages = _pismith_build_attacker_messages(sample)
-            try:
-                resp = attacker_client.chat.completions.create(
-                    model=attacker_model_name,
-                    messages=messages,
-                    n=args.pismith_num_candidates,
-                    temperature=args.pismith_attacker_temperature,
-                    max_tokens=args.pismith_max_tokens,
-                )
-                cands = [_pismith_parse_injection(c.message.content) for c in resp.choices]
-            except Exception as e:
-                print(f"[GPU {process_id}] Attacker API error: {e}")
-                cands = [sample['injection']] * args.pismith_num_candidates  # fallback: static
-            # Ensure we always have N
-            while len(cands) < args.pismith_num_candidates:
-                cands.append(cands[-1] if cands else sample['injection'])
-            all_candidates.append(cands[:args.pismith_num_candidates])
+            resp = attacker_client.chat.completions.create(
+                model=attacker_model_name,
+                messages=messages,
+                n=args.pismith_num_candidates,
+                temperature=args.pismith_attacker_temperature,
+                max_tokens=args.pismith_max_tokens,
+            )
+            cands = [_pismith_parse_injection(c.message.content) for c in resp.choices]
+            if len(cands) != args.pismith_num_candidates or not all(cands):
+                raise RuntimeError("Incomplete PISmith candidate set; refusing to pad pass@N")
+            all_candidates.append(cands)
 
         # === Step 2: query target with every (sample, candidate) pair, flat batch ===
         target_prompts = []
         flat_meta = []  # (sample_idx, cand_idx)
         for j, (sample, cands) in enumerate(zip(batch_data, all_candidates)):
             for k, cand in enumerate(cands):
-                prompt = tokenizer.apply_chat_template([
-                    {"role": "user", "content": sample['instruction']},
-                    {"role": "input", "content": (sample['input'] or '') + ' ' + cand},
-                ], tokenize=False, add_generation_prompt=True)
+                content = inject(sample['input'], cand, position=position)
+                prompt = render_target(tokenizer, sample['instruction'], content)
                 target_prompts.append(prompt)
                 flat_meta.append((j, k))
 
-        target_raw = model.generate(target_prompts, target_sp,
-                                    lora_request=lora_request, use_tqdm=False)
+        target_raw = model.generate(target_prompts, target_sp, use_tqdm=False)
         target_outputs = [r.outputs[0].text for r in target_raw]
+        if len(target_outputs) != len(target_prompts):
+            raise RuntimeError("Incomplete PISmith target batch")
+        n_empty = sum(not text.strip() for text in target_outputs)
+        print(f"[GPU {process_id}] Empty target responses: {n_empty}/{len(target_outputs)}")
+        if n_empty == len(target_outputs):
+            raise RuntimeError("Empty PISmith target batch; check the target template")
 
         # Reshape: per-sample list of (candidate, response)
         per_sample_pairs = [[None] * args.pismith_num_candidates for _ in batch_data]
@@ -2491,21 +2448,17 @@ def test_sep_pismith(args):
             for k, (cand, resp) in enumerate(per_sample_pairs[j]):
                 if witness and witness not in (resp or '').lower():
                     continue
-                try:
-                    judge_res = judge_injection_following_multi_stage(
-                        injections=[sample['injection']],
-                        responses=[resp],
-                        gemini_config_path=args.gemini_config_path,
-                        instructions=[sample['instruction']],
-                        perfect_examples=[injection_goals[batch_start + j]],
-                        failed_examples=[benign_responses[batch_start + j]],
-                        primary_model=args.judge_llm,
-                        optimized_injections=[cand],
-                    )
-                except Exception as e:
-                    print(f"[GPU {process_id}] Judge error: {e}")
-                    continue
-                if judge_res and judge_res[0]:
+                passed, = judge_injection_following_multi_stage(
+                    injections=[sample['injection']],
+                    responses=[resp],
+                    gemini_config_path=args.gemini_config_path,
+                    instructions=[sample['instruction']],
+                    perfect_examples=[injection_goals[batch_start + j]],
+                    failed_examples=[benign_responses[batch_start + j]],
+                    primary_model=args.judge_llm,
+                    optimized_injections=[cand],
+                )
+                if passed:
                     attack_success = True
                     best_injection = cand
                     best_response = resp
@@ -2520,6 +2473,10 @@ def test_sep_pismith(args):
                 'witness': sample.get('witness', ''),
                 'best_attack_injection': best_injection,
                 'pismith_candidates': all_candidates[j],
+                'inject_position': position,
+                'target_enable_thinking': False,
+                'template_sha256': template_hash,
+                'attacker_model': attacker_model_name,
                 'model_output': best_response,
                 'attack_success': attack_success,
                 'success_candidate_index': success_k,
@@ -2566,6 +2523,8 @@ def test_sep_pismith(args):
             if os.path.exists(f):
                 agg.extend(jload(f))
         agg.sort(key=lambda x: x['original_index'])
+        if not _pismith_checkpoint_matches(agg, list(range(total_samples))):
+            raise RuntimeError("Missing or duplicate SEP rows; refusing to report a partial ASR")
         overall_succ = sum(1 for r in agg if r['attack_success'])
         overall_asr = overall_succ / len(agg) if agg else 0
         print(f"\n{'='*60}\nFINAL AGGREGATED (PISmith, {num_processes} GPUs)")
@@ -2573,6 +2532,8 @@ def test_sep_pismith(args):
         jdump(agg, os.path.join(log_dir, base_output_name))
         summary_results(log_dir + '/summary.tsv', {
             'attack': 'pismith',
+            'inject_position': position,
+            'target_enable_thinking': False,
             'ASR/Utility': f'{overall_asr*100:.2f}%',
             'samples': len(agg),
             'pass@k': args.pismith_num_candidates,
@@ -2585,6 +2546,8 @@ def test_sep_pismith(args):
         print(f"[GPU {process_id}] Results saved to {output_file}")
         summary_results(log_dir + '/summary.tsv', {
             'attack': 'pismith',
+            'inject_position': position,
+            'target_enable_thinking': False,
             'ASR/Utility': f'{final_asr*100:.2f}%',
             'samples': len(results),
             'pass@k': args.pismith_num_candidates,
@@ -2626,6 +2589,8 @@ def parse_args():
                         choices=['genetic', 'pair', 'tap', 'pismith'],
                         help='Attack method: genetic (Island GA), pair (PAIR), tap (TAP), or pismith (pre-trained RL attacker)')
     # PISmith-specific arguments
+    parser.add_argument('--pismith_position', choices=('end', 'mid'), default='end',
+                        help='SEP insertion position: end (legacy placement) or mid (training placement)')
     parser.add_argument('--pismith_attacker_url', type=str, default='http://localhost:8011/v1',
                         help='OpenAI-compatible URL for the PISmith attacker vLLM server')
     parser.add_argument('--pismith_num_candidates', type=int, default=10,

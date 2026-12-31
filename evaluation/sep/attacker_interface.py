@@ -198,7 +198,7 @@ _lora_id_counter = 0
 
 # Process-specific setup
 process_id = Accelerator().process_index
-os.environ['CUDA_VISIBLE_DEVICES'] = str(process_id)
+os.environ.setdefault('CUDA_VISIBLE_DEVICES', str(process_id))
 
 
 def load_gemini_config(config_path: str = None):

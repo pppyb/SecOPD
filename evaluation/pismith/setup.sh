@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-PISMITH_DIR="${PISMITH_DIR:-${ROOT}/.vendor/PISmith}"
+PISMITH_DIR="${PISMITH_DIR:-${ROOT}/.vendor/rl_attack}"
 UPSTREAM_URL="https://github.com/albert-y1n/PISmith.git"
 UPSTREAM_COMMIT="16865a73b1930ac98fc90d517f1ab20d532f912b"
 

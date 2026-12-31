@@ -24,6 +24,7 @@ def test_pismith_strict_recipe():
         (ROOT / "evaluation/pismith/configs/piarena_qwen36_full_kl.yaml").read_text()
     )
     assert config["target_enable_thinking"] is False
+    assert config["inject_position"] == "mid"
     assert config["score_response_after_think"] is False
     assert config["num_generations"] == 15
     assert config["per_device_train_batch_size"] == 4
