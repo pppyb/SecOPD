@@ -15,6 +15,9 @@ dev = [
   "pyyaml>=6.0",
 ]
 
+[tool.setuptools.packages.find]
+include = ["evaluation", "evaluation.*", "training", "training.*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
