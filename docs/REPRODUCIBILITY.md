@@ -116,6 +116,8 @@ independent of the training loss span.
 
 ## 5. PISmith adaptive evaluation
 
+To skip training, download the [retrained 4B attacker for Qwen3.6-27B-SecOPD](https://huggingface.co/pybbb/Qwen3-4B-PISmith-SecOPD) and set `ATTACKER_MODEL` below to the downloaded directory.
+
 The attacker is trained with the PISmith PIArena recipe on the first 100
 `dolly_closed_qa` examples. Strict reproduction uses one GPU for the 27B
 target and three GPUs for distributed 4B attacker training:
